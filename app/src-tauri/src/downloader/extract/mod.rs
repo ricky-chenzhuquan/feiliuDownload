@@ -242,6 +242,23 @@ pub struct Extracted {
     pub webview_plan: Option<WebviewExtractPlan>,
 }
 
+impl Extracted {
+    /// notice-only 结果（诚实提示）：无直链、无会话 cookie——notice 有值时引擎
+    /// 不启动下载、前端展示提示，故 referer/UA 在此路径不参与任何行为。
+    /// r7 轮14 收敛：网盘族 12 处同构样板（ty189 8/uc 3/pan123 1）统一走本助手。
+    pub(crate) fn notice_only(filename: impl Into<String>, notice: impl Into<String>) -> Self {
+        Self {
+            direct_url: String::new(),
+            filename: filename.into(),
+            referer: None,
+            notice: Some(notice.into()),
+            cookies: None,
+            user_agent: None,
+            webview_plan: None,
+        }
+    }
+}
+
 /// 站点规范身份键：同一内容的不同 URL 形态（短链、带分享参数、www/移动域）
 /// 映射到同一键，供引擎跨形态查重。None = 无规范键（HTTP 直链等，按原 URL 去重）。
 /// 短链跟随：禁重定向客户端取 LOCATION，落点过 accept 校验后递归求规范键。

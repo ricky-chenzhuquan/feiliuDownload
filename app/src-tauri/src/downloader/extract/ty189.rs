@@ -272,55 +272,33 @@ pub async fn resolve(url: &str) -> Option<Extracted> {
     let info = match fetch_share_info(&http, &code).await {
         Ok(x) => x,
         Err(e) => {
-            return Some(Extracted {
-                direct_url: String::new(),
-                filename: format!("189_{code}"),
-                referer: Some(DL_REFERER.into()),
-                notice: Some(format!("天翼云盘分享解析失败：{e}")),
-                cookies: None,
-                user_agent: None,
-                webview_plan: None,
-            });
+            return Some(Extracted::notice_only(
+                format!("189_{code}"),
+                format!("天翼云盘分享解析失败：{e}"),
+            ));
         }
     };
 
     if info.need_access_code && access_code.is_empty() {
-        return Some(Extracted {
-            direct_url: String::new(),
-            filename: info.file_name.clone(),
-            referer: Some(DL_REFERER.into()),
-            notice: Some(
-                "该天翼云盘分享需要访问码：请在链接后追加 ?accessCode=访问码 再试（复制分享口令中的访问码）。".into(),
-            ),
-            cookies: None,
-            user_agent: None,
-            webview_plan: None,
-        });
+        return Some(Extracted::notice_only(
+            info.file_name.clone(),
+            "该天翼云盘分享需要访问码：请在链接后追加 ?accessCode=访问码 再试（复制分享口令中的访问码）。".to_string(),
+        ));
     }
 
     let share_id = match check_access_code(&http, &code, &access_code).await {
         Ok(Some(sid)) => sid,
         Ok(None) => {
-            return Some(Extracted {
-                direct_url: String::new(),
-                filename: info.file_name.clone(),
-                referer: Some(DL_REFERER.into()),
-                notice: Some("天翼云盘分享访问码错误或缺失：请确认分享口令中的访问码后用 ?accessCode= 访问码 重试。".into()),
-                cookies: None,
-                user_agent: None,
-                webview_plan: None,
-            });
+            return Some(Extracted::notice_only(
+                info.file_name.clone(),
+                "天翼云盘分享访问码错误或缺失：请确认分享口令中的访问码后用 ?accessCode= 访问码 重试。",
+            ));
         }
         Err(e) => {
-            return Some(Extracted {
-                direct_url: String::new(),
-                filename: format!("189_{code}"),
-                referer: Some(DL_REFERER.into()),
-                notice: Some(format!("天翼云盘分享解析失败：{e}")),
-                cookies: None,
-                user_agent: None,
-                webview_plan: None,
-            });
+            return Some(Extracted::notice_only(
+                format!("189_{code}"),
+                format!("天翼云盘分享解析失败：{e}"),
+            ));
         }
     };
 
@@ -329,15 +307,10 @@ pub async fn resolve(url: &str) -> Option<Extracted> {
         match walk_files(&http, &share_id, &info.file_id, &access_code).await {
             Ok(x) => x,
             Err(e) => {
-                return Some(Extracted {
-                    direct_url: String::new(),
-                    filename: info.file_name.clone(),
-                    referer: Some(DL_REFERER.into()),
-                    notice: Some(format!("天翼云盘分享解析失败：{e}")),
-                    cookies: None,
-                    user_agent: None,
-                    webview_plan: None,
-                });
+                return Some(Extracted::notice_only(
+                    info.file_name.clone(),
+                    format!("天翼云盘分享解析失败：{e}"),
+                ));
             }
         }
     } else {
@@ -354,17 +327,10 @@ pub async fn resolve(url: &str) -> Option<Extracted> {
     let target = match target {
         Some(f) if f.size > 0 => f.clone(),
         _ if idx.is_none() => {
-            return Some(Extracted {
-                direct_url: String::new(),
-                filename: info.file_name.clone(),
-                referer: Some(DL_REFERER.into()),
-                notice: Some(
-                    "天翼云盘分享仅含文件夹（或空文件），可点击「一键添加」批量下载其中的文件".into(),
-                ),
-                cookies: None,
-                user_agent: None,
-                webview_plan: None,
-            });
+            return Some(Extracted::notice_only(
+                info.file_name.clone(),
+                "天翼云盘分享仅含文件夹（或空文件），可点击「一键添加」批量下载其中的文件",
+            ));
         }
         _ => return None,
     };
@@ -389,27 +355,17 @@ pub async fn resolve(url: &str) -> Option<Extracted> {
             })
         }
         Ok(_) => None,
-        Err(e) if e == "189_NEED_LOGIN" => Some(Extracted {
-            direct_url: String::new(),
-            filename: target.name.clone(),
-            referer: Some(DL_REFERER.into()),
-            notice: Some(format!(
+        Err(e) if e == "189_NEED_LOGIN" => Some(Extracted::notice_only(
+            target.name.clone(),
+            format!(
                 "天翼云盘下载需登录（匿名仅可浏览列表）：请在设置页「登录天翼云盘」后重试即可下载「{}」。",
                 target.name
-            )),
-            cookies: None,
-            user_agent: None,
-            webview_plan: None,
-        }),
-        Err(e) => Some(Extracted {
-            direct_url: String::new(),
-            filename: target.name.clone(),
-            referer: Some(DL_REFERER.into()),
-            notice: Some(format!("天翼云盘分享解析失败：{e}")),
-            cookies: None,
-            user_agent: None,
-            webview_plan: None,
-        }),
+            ),
+        )),
+        Err(e) => Some(Extracted::notice_only(
+            target.name.clone(),
+            format!("天翼云盘分享解析失败：{e}"),
+        )),
     }
 }
 

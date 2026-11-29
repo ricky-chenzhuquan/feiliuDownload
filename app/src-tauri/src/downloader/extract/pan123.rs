@@ -217,15 +217,8 @@ async fn download_info(
 }
 
 fn notice_extracted(filename: String, notice: String) -> super::Extracted {
-    super::Extracted {
-        direct_url: String::new(),
-        filename,
-        referer: Some("https://www.123pan.com/".into()),
-        notice: Some(notice),
-        cookies: None,
-        user_agent: None,
-        webview_plan: None,
-    }
+    // r7 轮14 收敛：委托共享 Extracted::notice_only（原本地样板退休）
+    super::Extracted::notice_only(filename, notice)
 }
 
 async fn resolve_inner(url: &str, session: Option<&str>) -> Option<super::Extracted> {

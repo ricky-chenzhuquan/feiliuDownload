@@ -303,15 +303,10 @@ async fn resolve_inner(url: &str, session: Option<&str>) -> Option<Extracted> {
         Ok(x) => x,
         Err(e) => {
             // 带提取码但未提供等场景：诚实报错
-            return Some(Extracted {
-                direct_url: String::new(),
-                filename: format!("uc_{key}"),
-                referer: Some(DL_REFERER.into()),
-                notice: Some(format!("UC 网盘分享解析失败：{e}")),
-                cookies: None,
-                user_agent: None,
-                webview_plan: None,
-            });
+            return Some(Extracted::notice_only(
+                format!("uc_{key}"),
+                format!("UC 网盘分享解析失败：{e}"),
+            ));
         }
     };
     let target = match idx {
@@ -322,17 +317,10 @@ async fn resolve_inner(url: &str, session: Option<&str>) -> Option<Extracted> {
         Some(f) if f.size > 0 => f.clone(),
         // 空清单/序号越界/只有空文件：folder_file_urls 走批量入口
         _ if idx.is_none() => {
-            return Some(Extracted {
-                direct_url: String::new(),
-                filename: title.is_empty().then(|| format!("uc_{key}")).unwrap_or(title.clone()),
-                referer: Some(DL_REFERER.into()),
-                notice: Some(
-                    "UC 网盘分享仅含文件夹（或空文件），可点击「一键添加」批量下载其中的文件".into(),
-                ),
-                cookies: None,
-                user_agent: None,
-                webview_plan: None,
-            });
+            return Some(Extracted::notice_only(
+                title.is_empty().then(|| format!("uc_{key}")).unwrap_or(title.clone()),
+                "UC 网盘分享仅含文件夹（或空文件），可点击「一键添加」批量下载其中的文件",
+            ));
         }
         _ => return None,
     };
@@ -361,15 +349,7 @@ async fn resolve_inner(url: &str, session: Option<&str>) -> Option<Extracted> {
                     + &target.name
                     + "」。"
             };
-            return Some(Extracted {
-                direct_url: String::new(),
-                filename: target.name.clone(),
-                referer: Some(DL_REFERER.into()),
-                notice: Some(notice),
-                cookies: None,
-                user_agent: None,
-                webview_plan: None,
-            });
+            return Some(Extracted::notice_only(target.name.clone(), notice));
         }
         Err(_) => return None,
     };
