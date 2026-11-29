@@ -2484,11 +2484,44 @@ mod tests {
             .await
             .expect("probe 失败");
         assert_eq!(p2.batch_kind.as_deref(), Some("uc_share"), "序号形态同判");
+        // r6 轮1 UC 31001 收紧后：匿名 file/download 被拒 → 诚实登录墙提示、
+        // 无直链（ProbeResult.url notice-only 时回落为原 URL 非空——r5 轮25 语义；
+        // 本断言曾停留在 r4 匿名直链时代，专项 filter 不命中 engine 测试名致
+        // 长期未跑——轮17 审计实钉更新）
         assert!(
-            p2.url.contains(".pds.uc.cn/"),
-            "序号形态应解析出直链（批量入口）: {}",
+            !p2.url.contains(".pds.uc.cn/"),
+            "匿名序号形态不应产出直链: {}",
             p2.url
         );
+        assert!(
+            p2.notice.as_deref().unwrap_or_default().contains("登录"),
+            "应给登录墙提示: {:?}",
+            p2.notice
+        );
+    }
+
+    /// 天翼云盘 probe_url 批量判定（r7 轮16）：189 链接恒有 ty189_share 批量键，
+    /// 匿名 probe 走 BFS 清单后给登录墙诚实提示
+    #[tokio::test]
+    async fn test_ty189_probe_batch_kind() {
+        if std::env::var("FEILIU_NET_TEST").is_err() {
+            return;
+        }
+        let mgr = TaskManager::new();
+        let p = mgr
+            .inner
+            .probe_url("https://cloud.189.cn/t/RzUNre7nq2Uf?accessCode=io7x")
+            .await
+            .expect("probe 失败");
+        assert_eq!(p.batch_kind.as_deref(), Some("ty189_share"));
+        let notice = p.notice.clone().unwrap_or_default();
+        assert!(
+            notice.contains("登录"),
+            "匿名 probe 应给登录墙诚实提示: {notice}"
+        );
+        // 文件夹分享的单添加语义：目标=根层首个 size>0 文件（README.md），
+        // 批量入口（ty189_share 按钮）才走 BFS 全量清单
+        assert_eq!(p.filename, "README.md", "根层首个文件入文件名");
     }
 
     #[tokio::test]
