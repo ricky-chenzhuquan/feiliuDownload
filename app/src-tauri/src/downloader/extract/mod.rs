@@ -44,6 +44,7 @@ pub mod xunlei;
 pub mod quark;
 pub mod fj;
 pub mod uc;
+pub mod ty189;
 pub mod ws;
 pub mod weibo;
 mod xhs;
@@ -438,6 +439,10 @@ pub async fn canonical_key(url: &str) -> Option<String> {
         }
         return None;
     }
+    // 天翼云盘分享（/t/ 短链与 ?code= 长链同一身份；批量序号同款）
+    if lower.contains("cloud.189.cn") && (lower.contains("/t/") || lower.contains("code=")) {
+        return ty189::canonical_key(url);
+    }
     // 百度网盘分享（surl + 批量序号；pwd 参数不影响身份）
     if lower.contains("pan.baidu.com") && lower.contains("/s/1") {
         let idx = lower.find("/s/1")? + "/s/1".len();
@@ -800,6 +805,11 @@ pub async fn resolve(url: &str) -> Option<Extracted> {
     // 文叔叔分享（匿名 token 三步链，无签名墙）
     if (lower.contains("wenshushu.cn") || lower.contains("wss.ink")) && lower.contains("/f/") {
         return ws::resolve(url).await;
+    }
+    // 天翼云盘分享（r7 轮11：匿名信息+列表全通；下载登录墙——ty189_login 会话种
+    // cookie 走 getFileDownloadUrl 直链，端到端待用户设置页登录）
+    if lower.contains("cloud.189.cn") && (lower.contains("/t/") || lower.contains("code=")) {
+        return ty189::resolve(url).await;
     }
     // 小飞机盘分享（AES-ECB 客户端签名 + 302 直链）
     if (lower.contains("feijipan.com") || lower.contains("feijix.com")) && lower.contains("/s/") {
