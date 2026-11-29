@@ -50,6 +50,7 @@ pub fn run() {
             commands::add_lanzou_folder,
             commands::add_gofile_batch,
             commands::add_uc_batch,
+            commands::add_ty189_batch,
             commands::add_baidu_batch,
             commands::add_ct_batch,
             commands::add_bandcamp_album,

@@ -8,6 +8,7 @@ import {
   addLanzouFolder,
   addGofileBatch,
   addUcBatch,
+  addTy189Batch,
   addBaiduBatch,
   addQuarkBatch,
   addPan123Batch,
@@ -31,6 +32,7 @@ const BATCH_LABELS: Record<string, [string, string]> = {
   lanzou_folder: ["⚡ 一键添加文件夹文件", "个"],
   gofile_share: ["⚡ 一键添加分享内文件", "个"],
   uc_share: ["⚡ 一键添加分享内文件", "个"],
+  ty189_share: ["⚡ 一键添加分享内文件", "个"],
   ct_share: ["⚡ 一键添加文件夹文件", "个"],
   bandcamp_album: ["⚡ 一键添加专辑曲目", "首"],
   bilibili_bangumi: ["⚡ 一键添加番剧集", "集"],
@@ -196,7 +198,9 @@ export default function NewTaskModal({ open, initialUrl, onClose, onAdded }: Pro
               ? addGofileBatch(probe.url, dir.trim() || undefined, connections)
               : kind === "uc_share"
                 ? addUcBatch(probe.url, dir.trim() || undefined, connections)
-                : kind === "baidu_share"
+                : kind === "ty189_share"
+                  ? addTy189Batch(probe.url, dir.trim() || undefined, connections)
+                  : kind === "baidu_share"
                   ? addBaiduBatch(probe.url, dir.trim() || undefined, connections)
                   : kind === "quark_share"
                     ? addQuarkBatch(probe.url, dir.trim() || undefined, connections)

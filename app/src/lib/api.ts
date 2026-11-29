@@ -42,6 +42,7 @@ export interface ProbeResult {
     | "lanzou_folder"
     | "gofile_share"
     | "uc_share"
+    | "ty189_share"
     | "baidu_share"
     | "quark_share"
     | "pan123_share"
@@ -119,6 +120,12 @@ export const addUcBatch = (
   dir?: string,
   connections?: number,
 ) => invoke<BatchSummary>("add_uc_batch", { url, dir, connections });
+
+export const addTy189Batch = (
+  url: string,
+  dir?: string,
+  connections?: number,
+) => invoke<BatchSummary>("add_ty189_batch", { url, dir, connections });
 
 export const addBaiduBatch = (
   url: string,

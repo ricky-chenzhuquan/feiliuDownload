@@ -84,6 +84,20 @@ pub async fn add_uc_batch(
         .await
 }
 
+/// 天翼云盘分享一键批量（登录态）：BFS 清单逐文件建任务
+#[tauri::command]
+pub async fn add_ty189_batch(
+    state: State<'_, TaskManager>,
+    url: String,
+    dir: Option<String>,
+    connections: Option<u32>,
+) -> Result<BatchSummary, String> {
+    state
+        .inner
+        .add_ty189_batch(url, dir, connections)
+        .await
+}
+
 /// 百度网盘分享一键批量（登录态 dlink 直链）：扁平清单逐文件建任务
 #[tauri::command]
 pub async fn add_baidu_batch(

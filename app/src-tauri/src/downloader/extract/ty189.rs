@@ -167,13 +167,32 @@ struct ShareFile {
     size: u64,
 }
 
-/// 解析 listShareDir XML 列表（<file><id>..<name>..<size>.. 重复段）
-fn parse_file_list(xml: &str) -> Vec<ShareFile> {
-    let mut out = Vec::new();
-    for seg in xml.split("<file>") {
+/// 解析 listShareDir XML：文件段与文件夹段天然分离（r7 轮16 文件夹夹具实锤：
+/// <folder><id>..<name>.. 与 <file><id>..<name>..<size>.. 各自成段）。
+/// 先剥离 <folder>…</folder> 段再解析文件——防前置文件夹条目混入文件解析
+/// （单测实锤：首 chunk 含 folder id 会被 xml_field 先命中）。
+fn parse_listing(xml: &str) -> (Vec<ShareFile>, Vec<(String, String)>) {
+    let mut folders = Vec::new();
+    let mut cleaned = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(i) = rest.find("<folder>") {
+        cleaned.push_str(&rest[..i]);
+        let after = &rest[i + "<folder>".len()..];
+        let Some(end) = after.find("</folder>") else {
+            break;
+        };
+        let seg = &after[..end];
+        if let (Some(id), Some(name)) = (xml_field(seg, "id"), xml_field(seg, "name")) {
+            folders.push((id, name));
+        }
+        rest = &after[end + "</folder>".len()..];
+    }
+    cleaned.push_str(rest);
+    let mut files = Vec::new();
+    for seg in cleaned.split("<file>") {
         if seg.len() > 1 {
             if let (Some(id), Some(name)) = (xml_field(seg, "id"), xml_field(seg, "name")) {
-                out.push(ShareFile {
+                files.push(ShareFile {
                     id,
                     name,
                     size: xml_field(seg, "size")
@@ -183,39 +202,45 @@ fn parse_file_list(xml: &str) -> Vec<ShareFile> {
             }
         }
     }
-    out
+    (files, folders)
 }
 
-/// 列表（单层；文件夹分享仅列根下文件，子目录走批量递归）
-async fn list_dir(
-    http: &reqwest::Client,
-    share_id: &str,
-    file_id: &str,
-    is_folder: bool,
-    access_code: &str,
-    page: u32,
-) -> Result<Vec<ShareFile>, String> {
-    let url = format!(
-        "{BROWSER_BASE}/api/open/share/listShareDir.action?fileId={file_id}&shareMode=1&isFolder={is_folder}&shareId={share_id}&iconOption=5&pageNum={page}&pageSize=60&accessCode={access_code}"
-    );
-    let resp = http.get(&url).send().await.map_err(|e| format!("189 列表请求失败: {e}"))?;
-    let text = resp.text().await.map_err(|e| e.to_string())?;
-    if text.contains("<error>") {
-        let code = xml_field(&text, "code").unwrap_or_default();
-        return Err(format!("189 列表错误: {code}"));
-    }
-    Ok(parse_file_list(&text))
-}
-
-/// 文件夹根层清单（v1 纪律：子目录递归的目录项语义未经验证（现有夹具均为单文件
-/// 分享），不 ship 盲递归——根层 size>0 项为可下文件，批量同口径）
+/// 文件夹 BFS 扁平清单（r7 轮16 递归实锤：<folder>/<file> 段分离+子目录列表可达，
+/// 夹具 RzUNre7nq2Uf/io7x 根 13 目录+README、v0.1.3 21 文件）。限深 3/限宽 100/
+/// 总量 500——批量上限另有 settings.batch_limit 兜底。翻页只取第 1 页（60 项），
+/// 超大目录截断如实（暂无超大真实分享验证翻页链）。
 async fn walk_files(
     http: &reqwest::Client,
     share_id: &str,
     root_id: &str,
     access_code: &str,
 ) -> Result<Vec<ShareFile>, String> {
-    list_dir(http, share_id, root_id, true, access_code, 1).await
+    let mut files = Vec::new();
+    let mut folders_seen = 0usize;
+    let mut queue = vec![(root_id.to_string(), 0u32)];
+    while let Some((fid, depth)) = queue.pop() {
+        let url = format!(
+            "{BROWSER_BASE}/api/open/share/listShareDir.action?fileId={fid}&shareMode=1&isFolder=true&shareId={share_id}&iconOption=5&pageNum=1&pageSize=60&accessCode={access_code}"
+        );
+        let resp = http.get(&url).send().await.map_err(|e| format!("189 列表请求失败: {e}"))?;
+        let text = resp.text().await.map_err(|e| e.to_string())?;
+        if text.contains("<error>") {
+            let code = xml_field(&text, "code").unwrap_or_default();
+            return Err(format!("189 列表错误: {code}"));
+        }
+        let (f, d) = parse_listing(&text);
+        files.extend(f);
+        if depth < 3 {
+            for (id, _name) in d {
+                folders_seen += 1;
+                if folders_seen > 100 || files.len() > 500 {
+                    return Ok(files);
+                }
+                queue.push((id, depth + 1));
+            }
+        }
+    }
+    Ok(files)
 }
 
 /// 下载直链（登录态）：getFileDownloadUrl 带 dt=1；匿名=cookieUserSession 登录墙
@@ -369,9 +394,47 @@ pub async fn resolve(url: &str) -> Option<Extracted> {
     }
 }
 
-/// 文件夹/多文件批量（v1 纪律：批量入口与引擎接线未落地前不 ship 死代码，
-/// 实现轮连同 add_ty189_batch 一起接入；链路事实保留在本文件 git 历史与本注释：
-/// folder_file_urls = shareInfo→checkAccessCode→walk_files 根层清单→feiliu_i 序号）
+/// 文件夹/多文件批量：BFS 扁平清单 → 每文件一个 feiliu_i 序号 URL（UC 同款模式）
+pub async fn folder_file_urls(url: &str) -> Option<(String, Vec<String>)> {
+    let lower = url.to_lowercase();
+    if !lower.contains("189.cn") {
+        return None;
+    }
+    let code = share_code(url)?;
+    let access_code = access_code_of(url);
+    let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());
+    #[cfg(desktop)]
+    if let Some(s) = crate::downloader::ty189_login::load_session() {
+        seed_session(&jar, &s.cookies);
+    }
+    let http = client(&jar)?;
+    let info = fetch_share_info(&http, &code).await.ok()?;
+    if !info.is_folder {
+        return None;
+    }
+    let share_id = check_access_code(&http, &code, &access_code).await.ok()??;
+    let files = walk_files(&http, &share_id, &info.file_id, &access_code)
+        .await
+        .ok()?;
+    let files: Vec<_> = files.into_iter().filter(|f| f.size > 0).collect();
+    if files.is_empty() {
+        return None;
+    }
+    let base = url.split(['?', '&']).next().unwrap_or(url).to_string();
+    let urls = (0..files.len())
+        .map(|i| {
+            let sep = if base.contains('?') { '&' } else { '?' };
+            format!("{base}{sep}feiliu_i={i}")
+        })
+        .collect();
+    let name = if info.file_name.is_empty() {
+        format!("189_{code}")
+    } else {
+        info.file_name
+    };
+    Some((name, urls))
+}
+
 fn feiliu_index(url: &str) -> Option<usize> {
     let lower = url.to_lowercase();
     for m in ["?feiliu_i=", "&feiliu_i="] {
@@ -433,10 +496,12 @@ mod tests {
     fn test_xml_field_and_list_parse() {
         let xml = "<shareVO><fileId>224141233837012220</fileId><fileName>WPSOffice.exe</fileName><fileSize>697687824</fileSize><isFolder>false</isFolder><needAccessCode>1</needAccessCode></shareVO>";
         assert_eq!(xml_field(xml, "fileId").as_deref(), Some("224141233837012220"));
-        let list = parse_file_list("<listFiles><fileList><count>1</count><file><id>1</id><name>a.exe</name><size>10</size></file></fileList></listFiles>");
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].name, "a.exe");
-        assert_eq!(list[0].size, 10);
+        let (files, folders) = parse_listing("<listFiles><fileList><count>2</count><folder><id>9</id><name>v0.1.3</name></folder><file><id>1</id><name>a.exe</name><size>10</size></file></fileList></listFiles>");
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].name, "a.exe");
+        assert_eq!(files[0].size, 10);
+        assert_eq!(folders.len(), 1);
+        assert_eq!(folders[0].1, "v0.1.3");
     }
 
     #[test]
@@ -484,5 +549,21 @@ mod tests {
             .expect("189 解析失败");
         let notice = info.notice.expect("应提示需要访问码");
         assert!(notice.contains("访问码"), "提示应含访问码引导: {notice}");
+    }
+
+    /// 真实文件夹分享批量清单（r7 轮16 GitHub 狩猎夹具 cloudpan189-go/io7x）：
+    /// BFS 根 13 目录+README → 全量 >100 文件
+    #[tokio::test]
+    async fn test_ty189_folder_walk_real() {
+        if std::env::var("FEILIU_NET_TEST").is_err() {
+            return;
+        }
+        let (name, urls) =
+            folder_file_urls("https://cloud.189.cn/t/RzUNre7nq2Uf?accessCode=io7x")
+                .await
+                .expect("文件夹清单失败");
+        assert_eq!(name, "cloudpan189-go", "分享标题");
+        assert!(urls.len() > 100, "应走查出全部版本文件（实际 {}）", urls.len());
+        assert!(urls[0].contains("feiliu_i=0"), "序号形态: {}", urls[0]);
     }
 }

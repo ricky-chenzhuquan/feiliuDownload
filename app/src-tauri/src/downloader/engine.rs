@@ -458,6 +458,9 @@ impl Inner {
         } else if lower.contains("pan.quark.cn") && lower.contains("/s/") {
             // 夸克网盘：登录态批量转存直链；未登录点批量给诚实引导（命令内拦截）
             Some("quark_share".to_string())
+        } else if lower.contains("cloud.189.cn") && (lower.contains("/t/") || lower.contains("code=")) {
+            // 天翼云盘：登录态批量直链；未登录点批量给诚实引导（命令内拦截）
+            Some("ty189_share".to_string())
         } else if lower.contains("123pan.com")
             || lower.contains("123684.com")
             || lower.contains("123865.com")
@@ -669,6 +672,41 @@ impl Inner {
         let (name, urls) = crate::downloader::extract::uc::folder_file_urls(&url)
             .await
             .ok_or("UC 分享清单解析失败")?;
+        let cap = (self.settings().batch_limit as usize).max(1).min(urls.len());
+        let mut added = 0u32;
+        let mut skipped = 0u32;
+        for u in &urls[..cap] {
+            match self
+                .add_task(u.clone(), vec![], None, dir.clone(), connections)
+                .await
+            {
+                Ok(_) => added += 1,
+                Err(_) => skipped += 1, // 限流/风控/重复
+            }
+        }
+        Ok(BatchSummary {
+            playlist: name,
+            total: urls.len() as u32,
+            added,
+            skipped,
+            truncated: urls.len() > cap,
+        })
+    }
+
+    /// 天翼云盘分享一键批量（登录态）：BFS 扁平清单 → 逐个 feiliu_i 序号建任务
+    /// （r7 轮16；下载步 getFileDownloadUrl 需登录会话——未登录诚实拦截引导）
+    pub async fn add_ty189_batch(
+        self: &Arc<Self>,
+        url: String,
+        dir: Option<String>,
+        connections: Option<u32>,
+    ) -> Result<BatchSummary, String> {
+        if crate::downloader::ty189_login::load_session().is_none() {
+            return Err("天翼云盘批量下载需要登录：请先在「设置 → 天翼云盘」登录自己的账号".into());
+        }
+        let (name, urls) = crate::downloader::extract::ty189::folder_file_urls(&url)
+            .await
+            .ok_or("天翼云盘分享清单解析失败")?;
         let cap = (self.settings().batch_limit as usize).max(1).min(urls.len());
         let mut added = 0u32;
         let mut skipped = 0u32;
