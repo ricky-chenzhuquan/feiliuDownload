@@ -14,4 +14,6 @@ pub mod pan123_login;
 #[cfg(desktop)]
 pub mod ty189_login;
 #[cfg(desktop)]
+pub mod uc_login;
+#[cfg(desktop)]
 pub mod webview_extract;

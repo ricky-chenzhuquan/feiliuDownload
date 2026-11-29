@@ -157,6 +157,7 @@ export const baiduCloud = cloudLoginBindings("baidu");
 export const quarkCloud = cloudLoginBindings("quark");
 export const pan123Cloud = cloudLoginBindings("pan123");
 export const ty189Cloud = cloudLoginBindings("ty189");
+export const ucCloud = cloudLoginBindings("uc");
 
 export const addCtBatch = (
   url: string,

@@ -11,6 +11,7 @@ import {
   quarkCloud,
   pan123Cloud,
   ty189Cloud,
+  ucCloud,
   type Settings,
   type UpdateInfo,
 } from "../lib/api";
@@ -36,11 +37,12 @@ export default function SettingsView({ onLoaded }: Props) {
     "idle" | "checking" | UpdateInfo | "error"
   >("idle");
   const [installing, setInstalling] = useState(false);
-  // 网盘登录态（百度/夸克/123 云盘/天翼，四站同构 hook）
+  // 网盘登录态（百度/夸克/123 云盘/天翼/UC，五站同构 hook）
   const baidu = useCloudLogin(baiduCloud.status, baiduCloud.login, baiduCloud.logout);
   const quark = useCloudLogin(quarkCloud.status, quarkCloud.login, quarkCloud.logout);
   const pan = useCloudLogin(pan123Cloud.status, pan123Cloud.login, pan123Cloud.logout);
   const ty189 = useCloudLogin(ty189Cloud.status, ty189Cloud.login, ty189Cloud.logout);
+  const uc = useCloudLogin(ucCloud.status, ucCloud.login, ucCloud.logout);
 
   useEffect(() => {
     getSettings().then((s) => {
@@ -307,6 +309,18 @@ export default function SettingsView({ onLoaded }: Props) {
         onLogout={ty189.logout}
         loginLabel="登录天翼云盘"
         hint="登录后即可用你自己的账号下载天翼云盘（189）分享内容。会话 cookie 只保存在本机（0600 权限），不经过任何第三方。"
+      />
+
+      <LoginCard
+        title="UC 网盘登录"
+        loggedIn={uc.status?.logged_in ?? false}
+        savedAt={uc.status?.saved_at ?? null}
+        busy={uc.busy}
+        msg={uc.msg}
+        onLogin={uc.login}
+        onLogout={uc.logout}
+        loginLabel="登录 UC 网盘"
+        hint="登录后即可用你自己的账号下载 UC 网盘分享内容（当前 UC 已关闭访客免登录下载，登录是唯一下载途径）。会话 cookie 只保存在本机（0600 权限），不经过任何第三方。"
       />
 
       <div className="settings-card muted">

@@ -183,6 +183,8 @@ cloud_login_commands!(
     "天翼云盘"
 );
 
+cloud_login_commands!(uc_login, uc_login, uc_logout, uc_login_status, "UC 网盘");
+
 #[tauri::command]
 pub async fn add_gofile_batch(
     state: State<'_, TaskManager>,
