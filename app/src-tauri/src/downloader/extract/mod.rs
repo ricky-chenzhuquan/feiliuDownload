@@ -785,8 +785,16 @@ pub async fn resolve(url: &str) -> Option<Extracted> {
     if lower.contains("pixiv.net") {
         return pixiv::resolve(url).await;
     }
-    // UC 网盘分享（原生匿名 API 链路 + __pugs 会话 cookie 透传下载）
+    // UC 网盘分享：登录态（uc_login 会话）为权威路径——31001 收紧后登录是
+    // 唯一下载途径，登录态被拒（会话过期）给专属重登提示，不回落匿名
+    // （匿名 31001 文案会误导已登录用户）；未登录/登录态硬失败回落匿名诚实提示
     if lower.contains("uc.cn") && lower.contains("/s/") {
+        #[cfg(desktop)]
+        if let Some(session) = crate::downloader::uc_login::load_session() {
+            if let Some(e) = uc::resolve_with_cookies(url, &session.cookies).await {
+                return Some(e);
+            }
+        }
         return uc::resolve(url).await;
     }
     // 文叔叔分享（匿名 token 三步链，无签名墙）

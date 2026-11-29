@@ -4,7 +4,10 @@
 //! code 31001 "require login [pc web guest only allows single image]"——访客免登录
 //! 下载已被平台关闭（仅放行单张图片），与夸克（同家族 API，同日 31001）同步收紧。
 //! 匿名仍可 token→列表（列结构/文件名可用），下载步给诚实登录墙提示；
-//! 登录态下载路线（夸克/百度先例同构）挂后续轮。
+//! 登录态下载路线已落地（r7 轮3，夸克/百度先例同构）：uc_login 会话 cookie
+//! 种进 jar（seed_session，Domain=uc.cn 家族子域全命中）走同一条链，
+//! file/download 带登录会话放行 → pds.uc.cn 直链（端到端待用户设置页登录）；
+//! 登录态被拒（31001）=会话过期，给专属重登提示（调度层登录态为权威路径）。
 //!
 //! 链路（匿名至列表，真实验证 2026-11-22；下载步 2026-11-28 起需登录）：
 //! - token：POST pc-api.uc.cn/1/clouddrive/share/sharepage/token {pwd_id,passcode} → stoken
@@ -139,8 +142,7 @@ async fn list_files(
 }
 
 /// stoken 含特殊字符（/ + =），query 里必须编码；reqwest 不自动编码手拼 URL。
-fn urlencoding_like(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+fn urlencoding_like(s: &str) -> String {    let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
@@ -205,6 +207,20 @@ fn feiliu_index(url: &str) -> Option<usize> {
     None
 }
 
+/// 把 uc.cn 家族会话 cookie 种进 jar（登录态，r7 轮3）：之后 API 流程的
+/// Set-Cookie（含 __pugs 直链凭据）在同一 jar 累积，直链透传自然带上；
+/// 显式 Domain=uc.cn 让 pc-api/drive/fast/pds 等子域全部命中
+fn seed_session(jar: &reqwest::cookie::Jar, cookies: &str) {
+    let url = reqwest::Url::parse("https://drive.uc.cn/").expect("uc seed url");
+    for pair in cookies.split("; ") {
+        let pair = pair.trim();
+        if pair.is_empty() || !pair.contains('=') {
+            continue;
+        }
+        jar.add_cookie_str(&format!("{pair}; Domain=uc.cn; Path=/"), &url);
+    }
+}
+
 /// UC 文件夹/多文件批量：扁平清单 → 每文件一个 feiliu_i 序号 URL（同 gofile 批量模式）
 pub async fn folder_file_urls(url: &str) -> Option<(String, Vec<String>)> {
     let lower = url.to_lowercase();
@@ -214,6 +230,10 @@ pub async fn folder_file_urls(url: &str) -> Option<(String, Vec<String>)> {
     let key = share_key(url)?;
     let passcode = passcode_of(url);
     let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());
+    #[cfg(desktop)]
+    if let Some(s) = crate::downloader::uc_login::load_session() {
+        seed_session(&jar, &s.cookies);
+    }
     let client = cookie_client(&jar).ok()?;
     let (stoken, title) = fetch_stoken_title(&client, &key, &passcode).await?;
     let (_, files) = walk_files(&client, &key, &stoken, &passcode, &title).await.ok()?;
@@ -248,6 +268,16 @@ async fn fetch_stoken_title(
 }
 
 pub async fn resolve(url: &str) -> Option<Extracted> {
+    resolve_inner(url, None).await
+}
+
+/// 登录态解析（uc_login 会话，__pus 核心）——UC 31001 收紧后登录是唯一下载
+/// 途径；会话过期/失效经调度层回落匿名诚实提示
+pub async fn resolve_with_cookies(url: &str, session: &str) -> Option<Extracted> {
+    resolve_inner(url, Some(session)).await
+}
+
+async fn resolve_inner(url: &str, session: Option<&str>) -> Option<Extracted> {
     let lower = url.to_lowercase();
     if !lower.contains("uc.cn") || !lower.contains("/s/") {
         return None;
@@ -257,6 +287,9 @@ pub async fn resolve(url: &str) -> Option<Extracted> {
     let idx = feiliu_index(url);
 
     let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());
+    if let Some(c) = session {
+        seed_session(&jar, c);
+    }
     let client = match cookie_client(&jar) {
         Ok(c) => c,
         Err(_) => return None,
@@ -320,16 +353,19 @@ pub async fn resolve(url: &str) -> Option<Extracted> {
         Ok(v) => v,
         // 31001=require login（r6 轮1 实锤：平台关闭访客下载，仅放行单张图片）
         Err(e) if e.starts_with("UC code=31001") => {
+            let notice = if session.is_some() {
+                // 登录态仍被拒：会话过期/失效，引导重登（勿给「需登录」误导文案）
+                "UC 网盘登录态可能已过期（平台拒绝该下载），请到设置页退出并重新登录 UC 网盘后再试。".to_string()
+            } else {
+                "UC 网盘平台已关闭访客免登录下载（仅放行单张图片），需登录 UC 账号后方可下载「".to_string()
+                    + &target.name
+                    + "」。"
+            };
             return Some(Extracted {
                 direct_url: String::new(),
                 filename: target.name.clone(),
                 referer: Some(DL_REFERER.into()),
-                notice: Some(
-                    "UC 网盘平台已关闭访客免登录下载（仅放行单张图片），需登录 UC 账号后方可下载「".to_string()
-                        + &target.name
-                        + "」。",
-
-                ),
+                notice: Some(notice),
                 cookies: None,
                 user_agent: None,
                 webview_plan: None,
@@ -388,6 +424,36 @@ mod tests {
     fn test_urlencoding_like() {
         assert_eq!(super::urlencoding_like("aB3-_.~"), "aB3-_.~");
         assert_eq!(super::urlencoding_like("a/b+c=d"), "a%2Fb%2Bc%3Dd");
+    }
+
+    /// 登录态会话种子（r7 轮3）：家族子域（pc-api/pds/drive）全部命中会话
+    /// cookie，他域（夸克）不泄漏；裸垃圾对不炸
+    #[test]
+    fn test_seed_session_family_subdomains() {
+        use reqwest::cookie::CookieStore;
+        let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());
+        super::seed_session(&jar, "__pus=abc; __puus=def; junk");
+        for host in [
+            "https://pc-api.uc.cn/1/clouddrive",
+            "https://pds.uc.cn/",
+            "https://drive.uc.cn/",
+        ] {
+            let u = reqwest::Url::parse(host).unwrap();
+            let c = jar
+                .cookies(&u)
+                .and_then(|v| v.to_str().ok().map(String::from))
+                .unwrap_or_default();
+            assert!(c.contains("__pus=abc"), "{host} 缺 __pus: {c}");
+            assert!(c.contains("__puus=def"), "{host} 缺 __puus: {c}");
+        }
+        let other = jar
+            .cookies(&reqwest::Url::parse("https://quark.cn/").unwrap())
+            .and_then(|v| v.to_str().ok().map(String::from))
+            .unwrap_or_default();
+        assert!(
+            other.is_empty() || !other.contains("__pus"),
+            "会话不得泄漏到夸克域"
+        );
     }
 
     /// 真实公开分享（r4 轮 6 验证）：解析层应产出 pds.uc.cn 直链 + __pugs cookie
