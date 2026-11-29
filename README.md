@@ -40,7 +40,7 @@
 | Cloud | Baidu Netdisk pan.baidu.com shares | ✅ passcode verify + structure (anonymous); transfer → direct link (in-app login) | ✅ multi-thread + one-click batch (login) |
 | Cloud | Quark Netdisk pan.quark.cn shares | ✅ structure (anonymous); direct link via auto-transfer after in-app login | ✅ multi-thread (login) |
 | Cloud | 123 Cloud Drive 123pan.com shares | ✅ structure (anonymous); direct download after in-app login (10GB/month quota) | ✅ multi-thread (login) |
-| Cloud | Tianyi Cloud 189 cloud.189.cn/t/ shares | ✅ share info + file listing (anonymous, access code supported); download requires in-app login | ✅ root listing (login) |
+| Cloud | Tianyi Cloud 189 cloud.189.cn/t/ shares | ✅ share info + file listing (anonymous, access code supported); download requires in-app login | ✅ folder walk batch (login) |
 | Cloud | Aliyun Drive · CSDN | ✅ structure | ⚠️ platform walls (account login / anti-bot) |
 
 ## ✨ Features

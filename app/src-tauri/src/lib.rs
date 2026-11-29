@@ -342,6 +342,28 @@ pub fn run() {
                     });
                 }
 
+                // 自检 3d：天翼云盘批量登录态门控（r7 轮18——getFileDownloadUrl
+                // 需登录会话；无会话环境期望诚实拦截文案命中）
+                #[cfg(debug_assertions)]
+                {
+                    let ty_handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+                        eprintln!("[feiliu-selftest] 开始天翼批量登录态门控自检（RzUNre7nq2Uf，无会话期望拦截）");
+                        let mgr = ty_handle.state::<downloader::engine::TaskManager>();
+                        match mgr.inner.add_ty189_batch("https://cloud.189.cn/t/RzUNre7nq2Uf?accessCode=io7x".into(), None, None).await {
+                            Ok(s) => eprintln!(
+                                "[feiliu-selftest] ty189-batch: 意外成功（应被登录门控拦截）added={} skipped={} total={}",
+                                s.added, s.skipped, s.total
+                            ),
+                            Err(e) => {
+                                let hit = e.contains("需要登录");
+                                eprintln!("[feiliu-selftest] ty189-batch: {} err={e}", if hit { "成功（登录门控拦截生效）" } else { "未命中期望" });
+                            }
+                        }
+                    });
+                }
+
                 // 自检 4：微博 WebView 代取真机全链（游客墙→statuses/show→CDN 裁决）
                 #[cfg(debug_assertions)]
                 {

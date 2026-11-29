@@ -88,16 +88,9 @@ fn client(jar: &std::sync::Arc<reqwest::cookie::Jar>) -> Option<reqwest::Client>
         .ok()
 }
 
-/// 登录态会话种子：189.cn 家族域全命中（同 uc.rs seed_session 设计）
+/// 登录态会话种子：189.cn 家族域全命中（r7 轮18 委托共享助手）
 fn seed_session(jar: &reqwest::cookie::Jar, cookies: &str) {
-    let url = reqwest::Url::parse(BROWSER_BASE).expect("189 seed url");
-    for pair in cookies.split("; ") {
-        let pair = pair.trim();
-        if pair.is_empty() || !pair.contains('=') {
-            continue;
-        }
-        jar.add_cookie_str(&format!("{pair}; Domain=189.cn; Path=/"), &url);
-    }
+    super::seed_family_session(jar, cookies, "189.cn", BROWSER_BASE);
 }
 
 /// XML 单字段提取（扁平 <tag>value</tag>，regex_lite 同 csdn 先例）

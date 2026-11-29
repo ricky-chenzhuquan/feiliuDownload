@@ -207,18 +207,9 @@ fn feiliu_index(url: &str) -> Option<usize> {
     None
 }
 
-/// 把 uc.cn 家族会话 cookie 种进 jar（登录态，r7 轮3）：之后 API 流程的
-/// Set-Cookie（含 __pugs 直链凭据）在同一 jar 累积，直链透传自然带上；
-/// 显式 Domain=uc.cn 让 pc-api/drive/fast/pds 等子域全部命中
+/// 把 uc.cn 家族会话 cookie 种进 jar（登录态，r7 轮3；r7 轮18 委托共享助手）
 fn seed_session(jar: &reqwest::cookie::Jar, cookies: &str) {
-    let url = reqwest::Url::parse("https://drive.uc.cn/").expect("uc seed url");
-    for pair in cookies.split("; ") {
-        let pair = pair.trim();
-        if pair.is_empty() || !pair.contains('=') {
-            continue;
-        }
-        jar.add_cookie_str(&format!("{pair}; Domain=uc.cn; Path=/"), &url);
-    }
+    super::seed_family_session(jar, cookies, "uc.cn", "https://drive.uc.cn/");
 }
 
 /// UC 文件夹/多文件批量：扁平清单 → 每文件一个 feiliu_i 序号 URL（同 gofile 批量模式）

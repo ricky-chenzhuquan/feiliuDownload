@@ -49,6 +49,23 @@ pub mod ws;
 pub mod weibo;
 mod xhs;
 
+/// 登录态会话种子进 cookie jar（r7 轮18 收敛：uc.rs/ty189.rs 两份同构实现合一）。
+/// 显式 Domain=<family> 让家族子域全部命中（如 uc.cn 的 pc-api/pds、189.cn 的
+/// cloud.）；之后站点 API 流程的 Set-Cookie 在同一 jar 累积，直链透传自然带上。
+/// base_url 为种子锚点（须是家族域内主机）。
+pub(crate) fn seed_family_session(jar: &reqwest::cookie::Jar, cookies: &str, family: &str, base_url: &str) {
+    let Ok(url) = reqwest::Url::parse(base_url) else {
+        return;
+    };
+    for pair in cookies.split("; ") {
+        let pair = pair.trim();
+        if pair.is_empty() || !pair.contains('=') {
+            continue;
+        }
+        jar.add_cookie_str(&format!("{pair}; Domain={family}; Path=/"), &url);
+    }
+}
+
 /// 测试专用：解析带一次重试（真实网络套件中相邻测试触发同站风控的偶发失败）
 #[cfg(test)]
 pub(crate) async fn resolve_retry(url: &str) -> Option<Extracted> {
