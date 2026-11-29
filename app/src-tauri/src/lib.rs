@@ -319,20 +319,24 @@ pub fn run() {
                     });
                 }
 
-                // 自检 3c：UC 文件夹批量全链路（probe→原生清单→逐文件建任务，r4 轮 21 落地）
+                // 自检 3c：UC 批量登录态门控（r7 轮6——31001 后批量必须登录；
+                // 无会话环境期望诚实拦截文案命中；端到端批量链路待用户登录后验）
                 #[cfg(debug_assertions)]
                 {
                     let uc_handle = app.handle().clone();
                     tauri::async_runtime::spawn(async move {
                         tokio::time::sleep(std::time::Duration::from_secs(14)).await;
-                        eprintln!("[feiliu-selftest] 开始 UC 文件夹批量全链自检（a55f8f6ebd234 图库，9 zip）");
+                        eprintln!("[feiliu-selftest] 开始 UC 批量登录态门控自检（a55f8f6ebd234，无会话期望拦截）");
                         let mgr = uc_handle.state::<downloader::engine::TaskManager>();
                         match mgr.inner.add_uc_batch("https://drive.uc.cn/s/a55f8f6ebd234?public=1".into(), None, None).await {
                             Ok(s) => eprintln!(
-                                "[feiliu-selftest] uc-batch: 成功 added={} skipped={} total={} truncated={}",
-                                s.added, s.skipped, s.total, s.truncated
+                                "[feiliu-selftest] uc-batch: 意外成功（应被登录门控拦截）added={} skipped={} total={}",
+                                s.added, s.skipped, s.total
                             ),
-                            Err(e) => eprintln!("[feiliu-selftest] uc-batch: 失败 err={e}"),
+                            Err(e) => {
+                                let hit = e.contains("需要登录");
+                                eprintln!("[feiliu-selftest] uc-batch: {} err={e}", if hit { "成功（登录门控拦截生效）" } else { "未命中期望" });
+                            }
                         }
                     });
                 }

@@ -654,14 +654,18 @@ impl Inner {
         })
     }
 
-    /// UC 网盘分享一键批量：原生扁平清单（根文件+子文件夹一层）→ 逐个 feiliu_i 序号建任务
-    /// （每个文件一次独立解析链拿直链+会话 cookie，同蓝奏云/gofile 批量模式）
+    /// UC 网盘分享一键批量（登录态）：原生扁平清单（根文件+子文件夹一层）→ 逐个
+    /// feiliu_i 序号建任务（31001 收紧后批量逐文件直链必须登录态；匿名仅单张图片
+    /// 放行，未登录诚实拦截引导——夸克批量同款门控）
     pub async fn add_uc_batch(
         self: &Arc<Self>,
         url: String,
         dir: Option<String>,
         connections: Option<u32>,
     ) -> Result<BatchSummary, String> {
+        if crate::downloader::uc_login::load_session().is_none() {
+            return Err("UC 网盘批量下载需要登录：请先在「设置 → UC 网盘」登录自己的账号".into());
+        }
         let (name, urls) = crate::downloader::extract::uc::folder_file_urls(&url)
             .await
             .ok_or("UC 分享清单解析失败")?;
